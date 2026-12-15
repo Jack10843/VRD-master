@@ -30,3 +30,4 @@ This codebase uses tensorboard. You can view saved runs with:
 ```
 tensorboard --logdir <run_dir>
 ```
+Please cite our work if you like!
