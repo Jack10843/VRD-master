@@ -32,14 +32,6 @@ class Flow(nn.Module):
     def forward(self, state, noise=None):
         action = torch.randn_like(state[:, :self.action_dim]).clamp(-1, 1) if noise is None else noise
 
-        # log_ts = torch.log(torch.arange(self.flow_steps + 1, dtype=torch.float32) + 1)
-        # ts = log_ts / log_ts[-1]
-        # for i in range(self.flow_steps):
-        #     t = torch.ones(state.size(0), 1, device=self.device) * ts[i]
-        #     dt = ts[i + 1] - ts[i]
-        #     vels = self.net(state, action, t)
-        #     action = action + vels * dt
-
         ts = torch.arange(self.flow_steps, dtype=torch.float32) / self.flow_steps
         for i, j in enumerate(ts): # Euler method.
             t = torch.ones(state.size(0), 1, device=self.device) * j
@@ -133,32 +125,6 @@ class Flow_one(nn.Module):
         KL_loss = -0.5 * (1 + 2 * log_std - mean.pow(2) - std.pow(2)).mean()
         elbo_loss = recon_loss + KL_loss
         return elbo_loss
-
-    # def iwelbo_loss(self, state, action):
-    #     mean, std, log_std = self.encode(state, action)
-    #     z = torch.randn_like(std).clamp(-1, 1)
-    #
-    #     dist_z = torch.distributions.Normal(loc=mean, scale=std)
-    #     dist_0 = torch.distributions.Normal(loc=torch.zeros_like(z), scale=torch.ones_like(z))
-    #     log_prob_z = dist_z.log_prob(z).sum(-1)
-    #     log_prob_0 = dist_0.log_prob(z).sum(-1)
-    #     iw = (torch.exp(log_prob_z - log_prob_0))
-    #
-    #     a = self.forward(state, z)
-    #     recon_loss = iw * ((a - action) ** 2).mean(-1)
-    #     KL_loss = -0.5 * (1 + 2 * log_std - mean.pow(2) - std.pow(2)).mean(-1)
-    #     elbo_loss = recon_loss + KL_loss
-    #     return elbo_loss
-
-    # def elbo_loss(self, state, action):
-    #     mean, std, log_std = self.encode(state, action)
-    #     z = mean + std * torch.randn_like(std)
-    #
-    #     a = self.decode(state, z)
-    #     recon_loss = ((a - action) ** 2).mean()
-    #     KL_loss = -0.5 * (1 + 2 * log_std - mean.pow(2) - std.pow(2)).mean()
-    #     vae_loss = recon_loss + KL_loss
-    #     return vae_loss
 
     def elbo_train(self, state, action):
         mean, std, log_std = self.encode(state, action)

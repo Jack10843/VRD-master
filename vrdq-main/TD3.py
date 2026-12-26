@@ -35,14 +35,6 @@ class Actor(nn.Module):
             action = a
         return action
 
-    # def train_pi(self, replay_buffer, optimizer, batch, mod):
-    #     state, action, ind = replay_buffer.sample_density(batch, mod)
-    #     a = self.forward(state)
-    #     loss = F.mse_loss(a, action)
-    #
-    #     optimizer.zero_grad()
-    #     loss.backward()
-    #     optimizer.step()
 
 
 class parallelized_layer(nn.Module):
@@ -199,9 +191,7 @@ class ADC_TD3(object):
         self.density = density
         self.density_optimizer = density_optimizer
         self.lambd = lambd
-        # self.test_pi = 'flow'
-        # self.max_type = max_type
-        # self.switch_time = switch_time
+
         self.norm = calculate_norm(tau, 1e5, device)
 
         # fine-tuning

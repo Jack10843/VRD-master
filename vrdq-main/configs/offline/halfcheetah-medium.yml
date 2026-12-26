@@ -1,0 +1,4 @@
+env: halfcheetah-medium-v2
+work_dir: train_offline
+lambd: 0.06
+distill_tau: 0.7

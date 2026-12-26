@@ -35,15 +35,6 @@ class Actor(nn.Module):
             action = a
         return action
 
-    # def train_pi(self, replay_buffer, optimizer, batch, mod):
-    #     state, action, ind = replay_buffer.sample_density(batch, mod)
-    #     a = self.forward(state)
-    #     loss = F.mse_loss(a, action)
-    #
-    #     optimizer.zero_grad()
-    #     loss.backward()
-    #     optimizer.step()
-
 
 class parallelized_layer(nn.Module):
     def __init__(self, in_dim, out_dim, ensemble=2):
@@ -62,6 +53,28 @@ class parallelized_layer(nn.Module):
     def forward(self, x):
         return x @ self.weight + self.bias
 
+class parallelized_layer_norm(nn.Module):
+    def __init__(self, hidden_dim, ensemble=2, eps=1e-5):
+        super().__init__()
+
+        self.hidden_dim = hidden_dim
+        self.eps = eps
+
+        self.weight = nn.Parameter(
+            torch.ones(ensemble, 1, hidden_dim)
+        )
+        self.bias = nn.Parameter(
+            torch.zeros(ensemble, 1, hidden_dim)
+        )
+
+    def forward(self, x):
+        x = F.layer_norm(
+            x,
+            (self.hidden_dim,),
+            eps=self.eps
+        )
+        return x * self.weight + self.bias
+
 
 class Parallelized_Critic(nn.Module):
     def __init__(self, state_dim, action_dim, hidden_dim=256, num_layers=2, init_w=None, ensemble=2):
@@ -70,7 +83,7 @@ class Parallelized_Critic(nn.Module):
         self.ensemble = ensemble
         self.t = nn.Sequential(parallelized_layer(state_dim + action_dim, hidden_dim, ensemble),
                                nn.ReLU(),
-                               # parallelized_layer_norm(hidden_dim, ensemble),
+                            #    parallelized_layer_norm(hidden_dim, ensemble),
                                )
         for i in range(num_layers):
             self.t.add_module(f"{3 + i * 3}", parallelized_layer(hidden_dim, hidden_dim, ensemble))
@@ -170,6 +183,7 @@ class ADC_TD3(object):
             # finetune
             lambd_cool=False,
             lambd_end=0.2,
+            sigma = 1e-5,
     ):
         self.total_it = 0
         self.device = device
@@ -193,15 +207,14 @@ class ADC_TD3(object):
         self.policy_freq = policy_freq
         self._Vmax = Vmax
         self._Vmin = Vmin
+        self.sigma = sigma
 
         # density estimation
         self.warmup_time = warmup_time
         self.density = density
         self.density_optimizer = density_optimizer
         self.lambd = lambd
-        # self.test_pi = 'flow'
-        # self.max_type = max_type
-        # self.switch_time = switch_time
+
         self.norm = calculate_norm(tau, 1e5, device)
 
         # fine-tuning
@@ -212,7 +225,7 @@ class ADC_TD3(object):
     def select_action(self, state):
         self.actor.eval()
         state = torch.FloatTensor(state.reshape(1, -1)).to(self.device)
-        noise = torch.randn_like(state[:, :self.action_dim]).clamp(-1, 1) * 1e-5
+        noise = torch.randn_like(state[:, :self.action_dim]).clamp(-1, 1) * self.sigma
         action = self.actor(state, noise).cpu().data.numpy().flatten()
         self.actor.train()
         return action
@@ -250,15 +263,18 @@ class ADC_TD3(object):
 
             bc_pi = self.density(state, noise)
             with torch.no_grad():
-
                 current_Q1, current_Q2 = self.critic(state, bc_pi)
                 q_data = torch.min(current_Q1, current_Q2)  # Conservative Q
 
-            w = (q_data - self._Vmin) / (self._Vmax - self._Vmin + 1e-8)
-            r_min, r_max = 1e-8, 1.0 
+
+            w = (
+                (q_data - self._Vmin)
+                / (self._Vmax - self._Vmin + 1e-12)
+            ).clamp(0.0, 1.0)
+            r_min, r_max = 1e-12, 1.0 
             target_radius = r_min + (r_max - r_min) * (1 - w)
-            raw_noise = noise 
-            direction = raw_noise / (raw_noise.norm(dim=-1, keepdim=True) + 1e-8)
+            raw_noise = torch.randn_like(action).clamp(-1, 1) 
+            direction = raw_noise / (raw_noise.norm(dim=-1, keepdim=True) + 1e-12)
 
             structured_noise = target_radius * direction
             noise = structured_noise.clamp(-1, 1)

@@ -1,0 +1,4 @@
+env: walker2d-medium-replay-v2
+work_dir: train_offline
+lambd: 5.0
+distill_tau: 0.7

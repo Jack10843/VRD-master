@@ -8,16 +8,12 @@ import yaml
 import copy
 import utils
 import TD3
-import RDQL
 from log import Logger
 from flow import Flow
-from vae import VAE
 from eval import eval_policy
 from tqdm import trange
 from coolname import generate_slug
 import os
-# os.add_dll_directory("C://Users//darre//.mujoco//mjpro150//bin")
-# os.add_dll_directory("C://Users//darre//.mujoco//mujoco-py-1.50.1.0//mujoco_py")
 import d4rl
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -89,9 +85,6 @@ if __name__ == "__main__":
     else:
         raise NotImplementedError
 
-    # make directory
-    # ts = time.gmtime()
-    # ts = time.strftime("%m-%d-%H:%M", ts)
     exp_name = str(args.env)
     exp_name += '_lad' + f"{args.lambd}" + f"_{args.max_type}" #+ '_sw' + f"{args.switch_time:.0e}" #+ '_wm' + f"{args.warmup_time:.0e}"
     exp_name += '-' + args.cooldir
@@ -122,11 +115,9 @@ if __name__ == "__main__":
     max_action = float(env.action_space.high[0])
 
     # density pi_beta and density pi_mix
-    # density = VAE(state_dim, action_dim, max_action, action_dim * 2, device).to(device)
     density = Flow(state_dim, action_dim, max_action, args.flow_steps, device).to(device)
     density_optimizer = torch.optim.Adam(density.parameters(), lr=1e-3, weight_decay=0)
     scheduler = torch.optim.lr_scheduler.ExponentialLR(optimizer=density_optimizer, gamma=0.95)
-    # density.load_state_dict(torch.load('./models/ant-ld-flow.pth', map_location=device, weights_only=True))
 
     kwargs = {
         "device": device,
@@ -171,8 +162,6 @@ if __name__ == "__main__":
 
     replay_buffer = utils.ReplayBuffer(state_dim, action_dim, device)
     replay_buffer.convert_D4RL(d4rl.qlearning_dataset(env), args.reward_standardize)
-    # rnd_env = args.env.split('-')[0] + '-random-v2'
-    # replay_buffer.convert_mix_D4RL(d4rl.qlearning_dataset(gym.make(args.env)), d4rl.qlearning_dataset(gym.make(rnd_env)), 0.1, args.reward_standardize)
     print("Dataset size:", replay_buffer.reward.shape[0])
 
     if 'antmaze' in args.env and args.antmaze_center_reward is not None:
@@ -194,9 +183,6 @@ if __name__ == "__main__":
     logger = Logger(args.work_dir, use_tb=True, train_log_interval=500)
     video = utils.VideoRecorder(dir_name=args.video_dir)
 
-    # utils.warmup(density, density_optimizer, replay_buffer, args)
-    # policy.save(args.model_dir)
-
     best_d4rl_score, time_start = 0, time.time()
     for t in trange(int(args.max_timesteps)):
         policy.train(replay_buffer, args.batch_size, logger=logger)
@@ -205,12 +191,6 @@ if __name__ == "__main__":
         if (t + 1) % args.eval_freq == 0:
             eval_episodes = 100 if t + 1 == int(args.max_timesteps) and 'antmaze' in args.env else args.eval_episodes
             eval_policy(args, t + 1, video, logger, policy, args.env, args.seed, mean, std, 'flow', eval_episodes=eval_episodes)
-            # d4rl_score = eval_policy(args, t + 1, video, logger, policy, args.env, args.seed, mean, std,
-            #                          'deterministic', eval_episodes=eval_episodes)
-            #
-            # if args.save_model_best and d4rl_score > best_d4rl_score:
-            #     best_d4rl_score = d4rl_score
-            #     policy.save(args.model_dir, 'best')
 
         if (t + 1) % 10000 == 0:
             if args.scheduler and t < args.warmup_time:

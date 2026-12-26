@@ -1,0 +1,4 @@
+env: hopper-medium-v2
+work_dir: train_offline
+distill_tau: 0.7
+lambd: 0.6

@@ -8,16 +8,12 @@ import yaml
 import copy
 import utils
 import TD3
-import RDQL
 from log import Logger
 from flow import Flow
-from vae import VAE
 from eval import eval_policy
 from tqdm import trange
 from coolname import generate_slug
-import os
-# os.add_dll_directory("C://Users//darre//.mujoco//mjpro150//bin")
-# os.add_dll_directory("C://Users//darre//.mujoco//mujoco-py-1.50.1.0//mujoco_py")
+import observation_space
 import d4rl
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")

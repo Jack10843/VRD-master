@@ -1,0 +1,4 @@
+env: walker2d-medium-v2
+work_dir: train_offline
+lambd: 0.6
+distill_tau: 0.7
